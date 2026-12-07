@@ -154,35 +154,190 @@ def sante():
     return jsonify(status="ok", triples=len(GRAPHE), inference=INFERENCE)
 
 
-PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8">
-<title>Endpoint SPARQL - chaine logistique</title>
-<style>body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}
-textarea{width:100%;height:11rem;font-family:monospace}table{border-collapse:collapse;margin-top:1rem}
-td,th{border:1px solid #bbb;padding:.3rem .6rem}th{background:#eef}select,button{margin:.4rem .4rem .4rem 0}</style></head><body>
-<h1>Endpoint SPARQL</h1><p>Ontologie de la chaîne logistique. Point d'accès : <code>/sparql</code>.</p>
-<select id="ex"></select><button onclick="lancer()">Exécuter</button>
-<textarea id="q"></textarea><div id="out"></div>
+PAGE = """<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Endpoint SPARQL - chaîne logistique</title>
+<style>
+  :root {
+    --bg: #f5f7fb; --carte: #ffffff; --texte: #1f2937; --discret: #6b7280;
+    --bordure: #e5e7eb; --accent: #2563eb; --accent-fonce: #1d4ed8;
+    --entete: #eef2ff; --succes: #047857; --erreur: #b91c1c; --code: #0f172a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--texte); line-height: 1.5;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff;
+    padding: 2rem 1.5rem;
+  }
+  header .conteneur { max-width: 64rem; margin: 0 auto; }
+  header h1 { margin: 0 0 .3rem; font-size: 1.6rem; font-weight: 700; }
+  header p { margin: 0; opacity: .9; }
+  .badge {
+    display: inline-block; margin-top: .8rem; padding: .25rem .7rem; border-radius: 999px;
+    background: rgba(255,255,255,.18); font-family: ui-monospace, monospace; font-size: .85rem;
+  }
+  main { max-width: 64rem; margin: -1.5rem auto 3rem; padding: 0 1rem; }
+  .carte {
+    background: var(--carte); border: 1px solid var(--bordure); border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,.05); padding: 1.25rem; margin-bottom: 1.25rem;
+  }
+  label { display: block; font-weight: 600; margin-bottom: .4rem; font-size: .95rem; }
+  select, textarea {
+    width: 100%; border: 1px solid var(--bordure); border-radius: 8px; padding: .6rem .75rem;
+    font-size: .95rem; background: #fff; color: var(--texte);
+  }
+  select:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  textarea {
+    height: 11rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .9rem; background: var(--code); color: #e2e8f0; resize: vertical;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .9rem; }
+  button {
+    border: 0; border-radius: 8px; padding: .65rem 1.3rem; font-weight: 600; font-size: .95rem;
+    background: var(--accent); color: #fff; cursor: pointer; transition: background .15s;
+  }
+  button:hover { background: var(--accent-fonce); }
+  button:disabled { opacity: .6; cursor: wait; }
+  button.secondaire { background: #fff; color: var(--texte); border: 1px solid var(--bordure); }
+  button.secondaire:hover { background: var(--entete); }
+  .aide { color: var(--discret); font-size: .85rem; margin-left: auto; }
+  .statut { font-size: .9rem; color: var(--discret); margin-top: .8rem; min-height: 1.2rem; }
+  .erreur { color: var(--erreur); white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .9rem; }
+  .resultats { overflow-x: auto; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .92rem; }
+  th, td { text-align: left; padding: .55rem .8rem; border-bottom: 1px solid var(--bordure); }
+  th { background: var(--entete); position: sticky; top: 0; font-weight: 600; }
+  tr:hover td { background: #fafbff; }
+  td { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .vide { color: var(--discret); font-style: italic; padding: .8rem 0; }
+  .booleen { font-size: 1.2rem; font-weight: 700; }
+  .vrai { color: var(--succes); } .faux { color: var(--erreur); }
+  .pied { color: var(--discret); font-size: .85rem; margin-top: .8rem; }
+  @media (max-width: 600px) { .aide { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="conteneur">
+    <h1>Endpoint SPARQL</h1>
+    <p>Interrogez l'ontologie de la chaîne logistique en SPARQL 1.1.</p>
+    <span class="badge">POST /sparql</span>
+  </div>
+</header>
+
+<main>
+  <section class="carte">
+    <label for="ex">Exemple de requête</label>
+    <select id="ex"></select>
+
+    <label for="q" style="margin-top:1rem">Requête SPARQL</label>
+    <textarea id="q" spellcheck="false"></textarea>
+
+    <div class="actions">
+      <button id="btn" onclick="lancer()">Exécuter</button>
+      <button class="secondaire" onclick="copier()">Copier en curl</button>
+      <span class="aide">Ctrl + Entrée pour exécuter</span>
+    </div>
+    <div class="statut" id="statut"></div>
+  </section>
+
+  <section class="carte">
+    <div id="out" class="resultats"><p class="vide">Les résultats apparaîtront ici.</p></div>
+    <div class="pied" id="pied"></div>
+  </section>
+</main>
+
 <script>
-const P="PREFIX sc: <http://www.semanticweb.org/supply-chain#>\\n";
-const EX={
-"QC1 - commandes d'un client":P+"SELECT ?commande WHERE { sc:Client001 sc:passeCommande ?commande . }",
-"QC2 - produits d'une commande":P+"SELECT ?produit ?quantite WHERE {\\n  sc:Commande1001 sc:aLigneCommande ?ligne .\\n  ?ligne sc:porteSur ?produit ; sc:quantiteCommandee ?quantite .\\n}",
-"QC3 - stock d'un produit":P+"SELECT ?entrepot ?quantite WHERE {\\n  ?stock sc:concerneProduit sc:Produit001 ; sc:quantiteStock ?quantite .\\n  ?entrepot sc:contientStock ?stock .\\n}",
-"Classes et étiquettes":P+"PREFIX owl: <http://www.w3.org/2002/07/owl#>\\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\\nSELECT ?classe ?etiquette WHERE { ?classe a owl:Class ; rdfs:label ?etiquette . FILTER(lang(?etiquette)='en') }",
-"Liens externes":P+"PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\\nSELECT ?classe ?lien WHERE { ?classe skos:closeMatch|skos:broadMatch ?lien } ORDER BY ?classe"};
-const sel=document.getElementById('ex');
-for(const k in EX){const o=document.createElement('option');o.textContent=k;sel.appendChild(o);}
-sel.onchange=()=>document.getElementById('q').value=EX[sel.value];sel.onchange();
-async function lancer(){
- const r=await fetch('/sparql',{method:'POST',headers:{'Content-Type':'application/sparql-query','Accept':'application/sparql-results+json'},body:document.getElementById('q').value});
- const out=document.getElementById('out');
- if(!r.ok){out.textContent=await r.text();return;}
- const j=await r.json();
- if(j.boolean!==undefined){out.textContent='Résultat : '+j.boolean;return;}
- const v=j.head.vars;let h='<table><tr>'+v.map(x=>'<th>'+x+'</th>').join('')+'</tr>';
- for(const b of j.results.bindings){h+='<tr>'+v.map(x=>'<td>'+(b[x]?b[x].value.replace(/&/g,'&amp;').replace(/</g,'&lt;'):'')+'</td>').join('')+'</tr>';}
- out.innerHTML=h+'</table><p>'+j.results.bindings.length+' résultat(s)</p>';}
-</script></body></html>"""
+const P = "PREFIX sc: <http://www.semanticweb.org/supply-chain#>\\n";
+const EX = {
+  "QC1 - commandes d'un client": P + "SELECT ?commande WHERE { sc:Client001 sc:passeCommande ?commande . }",
+  "QC2 - produits d'une commande": P + "SELECT ?produit ?quantite WHERE {\\n  sc:Commande1001 sc:aLigneCommande ?ligne .\\n  ?ligne sc:porteSur ?produit ; sc:quantiteCommandee ?quantite .\\n}",
+  "QC3 - stock d'un produit": P + "SELECT ?entrepot ?quantite WHERE {\\n  ?stock sc:concerneProduit sc:Produit001 ; sc:quantiteStock ?quantite .\\n  ?entrepot sc:contientStock ?stock .\\n}",
+  "Classes et étiquettes": P + "PREFIX owl: <http://www.w3.org/2002/07/owl#>\\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\\nSELECT ?classe ?etiquette WHERE { ?classe a owl:Class ; rdfs:label ?etiquette . FILTER(lang(?etiquette)='en') }",
+  "Liens externes": P + "PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\\nSELECT ?classe ?lien WHERE { ?classe skos:closeMatch|skos:broadMatch ?lien } ORDER BY ?classe"
+};
+
+const sel = document.getElementById('ex');
+for (const nom in EX) {
+  const o = document.createElement('option');
+  o.textContent = nom;
+  sel.appendChild(o);
+}
+sel.onchange = () => { document.getElementById('q').value = EX[sel.value]; };
+sel.onchange();
+
+document.getElementById('q').addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') lancer();
+});
+
+function echapper(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+async function lancer() {
+  const btn = document.getElementById('btn');
+  const statut = document.getElementById('statut');
+  const out = document.getElementById('out');
+  const pied = document.getElementById('pied');
+  btn.disabled = true;
+  statut.textContent = 'Exécution en cours…';
+  try {
+    const r = await fetch('/sparql', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/sparql-query', 'Accept': 'application/sparql-results+json'},
+      body: document.getElementById('q').value
+    });
+    const temps = r.headers.get('X-Query-Time');
+    if (!r.ok) {
+      out.innerHTML = '<div class="erreur">' + echapper(await r.text()) + '</div>';
+      statut.textContent = 'Erreur ' + r.status;
+      pied.textContent = '';
+      return;
+    }
+    const j = await r.json();
+    if (j.boolean !== undefined) {
+      out.innerHTML = '<span class="booleen ' + (j.boolean ? 'vrai' : 'faux') + '">' + j.boolean + '</span>';
+    } else {
+      const vars = j.head.vars;
+      const lignes = j.results.bindings;
+      if (lignes.length === 0) {
+        out.innerHTML = '<p class="vide">Aucun résultat.</p>';
+      } else {
+        let h = '<table><thead><tr>' + vars.map(v => '<th>' + echapper(v) + '</th>').join('') + '</tr></thead><tbody>';
+        for (const b of lignes) {
+          h += '<tr>' + vars.map(v => '<td>' + (b[v] ? echapper(b[v].value) : '') + '</td>').join('') + '</tr>';
+        }
+        out.innerHTML = h + '</tbody></table>';
+      }
+      pied.textContent = lignes.length + ' résultat(s)' + (temps ? ' · ' + temps : '');
+    }
+    statut.textContent = 'Terminé.';
+  } catch (err) {
+    out.innerHTML = '<div class="erreur">' + echapper(err) + '</div>';
+    statut.textContent = 'Échec de la requête.';
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function copier() {
+  const q = encodeURIComponent(document.getElementById('q').value)
+    .replace(/'/g, '%27').replace(/\\(/g, '%28').replace(/\\)/g, '%29');
+  const cmd = "curl '" + location.origin + "/sparql?query=" + q + "' -H 'Accept: application/sparql-results+json'";
+  navigator.clipboard.writeText(cmd).then(
+    () => document.getElementById('statut').textContent = 'Commande curl copiée.',
+    () => document.getElementById('statut').textContent = 'Copie impossible.'
+  );
+}
+</script>
+</body>
+</html>"""
 
 
 @app.route("/")
