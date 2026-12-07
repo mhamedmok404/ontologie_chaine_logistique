@@ -256,11 +256,65 @@ PAGE = """<!doctype html>
 <script>
 const P = "PREFIX sc: <http://www.semanticweb.org/supply-chain#>\\n";
 const EX = {
-  "QC1 - commandes d'un client": P + "SELECT ?commande WHERE { sc:Client001 sc:passeCommande ?commande . }",
-  "QC2 - produits d'une commande": P + "SELECT ?produit ?quantite WHERE {\\n  sc:Commande1001 sc:aLigneCommande ?ligne .\\n  ?ligne sc:porteSur ?produit ; sc:quantiteCommandee ?quantite .\\n}",
-  "QC3 - stock d'un produit": P + "SELECT ?entrepot ?quantite WHERE {\\n  ?stock sc:concerneProduit sc:Produit001 ; sc:quantiteStock ?quantite .\\n  ?entrepot sc:contientStock ?stock .\\n}",
-  "Classes et étiquettes": P + "PREFIX owl: <http://www.w3.org/2002/07/owl#>\\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\\nSELECT ?classe ?etiquette WHERE { ?classe a owl:Class ; rdfs:label ?etiquette . FILTER(lang(?etiquette)='en') }",
-  "Liens externes": P + "PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\\nSELECT ?classe ?lien WHERE { ?classe skos:closeMatch|skos:broadMatch ?lien } ORDER BY ?classe"
+  "QC1 - commandes passées par un client": P + `SELECT ?commande
+WHERE { sc:Client001 sc:passeCommande ?commande . }`,
+  "QC2 - produits d'une commande": P + `SELECT ?produit ?quantite
+WHERE {
+  sc:Commande1001 sc:aLigneCommande ?ligne .
+  ?ligne sc:porteSur ?produit ; sc:quantiteCommandee ?quantite .
+}`,
+  "QC3 - entrepôts où un produit est disponible": P + `SELECT ?entrepot ?quantite
+WHERE {
+  ?stock sc:concerneProduit sc:Produit001 ; sc:quantiteStock ?quantite .
+  ?entrepot sc:contientStock ?stock .
+}`,
+  "QC4 - entrepôt avec le plus de stock": P + `SELECT ?entrepot ?quantite
+WHERE {
+  ?stock sc:concerneProduit sc:Produit001 ; sc:quantiteStock ?quantite .
+  ?entrepot sc:contientStock ?stock .
+}
+ORDER BY DESC(?quantite)
+LIMIT 1`,
+  "QC5 - expéditions d'une commande": P + `SELECT ?expedition
+WHERE { sc:Commande1001 sc:aExpedition ?expedition . }`,
+  "QC6 - transporteur d'une expédition": P + `SELECT ?transporteur
+WHERE { sc:Exp5001 sc:transporteePar ?transporteur . }`,
+  "QC7 - expéditions en cours d'un transporteur": P + `SELECT ?expedition
+WHERE {
+  sc:Transporteur01 sc:transporte ?expedition .
+  ?expedition sc:statutExpedition ?s .
+  FILTER(STR(?s) != "Livree")
+}`,
+  "QC8 - livraison et date d'une expédition": P + `SELECT ?livraison ?date
+WHERE {
+  sc:Exp5001 sc:aLivraison ?livraison .
+  ?livraison sc:dateLivraison ?date .
+}`,
+  "QC9 - commandes non encore livrées": P + `SELECT ?commande
+WHERE {
+  ?commande a sc:Commande .
+  FILTER NOT EXISTS {
+    ?commande sc:aExpedition ?e .
+    ?e sc:aLivraison ?l .
+    ?l sc:statutLivraison ?s .
+    FILTER(STR(?s) = "Terminee")
+  }
+}`,
+  "QC10 - lignes en rupture de stock": P + `SELECT ?ligne ?produit
+WHERE {
+  ?ligne sc:porteSur ?produit ;
+         sc:quantiteCommandee ?q .
+  OPTIONAL {
+    ?stock sc:concerneProduit ?produit ;
+           sc:quantiteStock ?s .
+  }
+  FILTER(!BOUND(?s) || ?q > ?s)
+}`,
+  "Classes et étiquettes": P + `PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?classe ?etiquette WHERE { ?classe a owl:Class ; rdfs:label ?etiquette . FILTER(lang(?etiquette)='en') }`,
+  "Liens externes": P + `PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+SELECT ?classe ?lien WHERE { ?classe skos:closeMatch|skos:broadMatch ?lien } ORDER BY ?classe`
 };
 
 const sel = document.getElementById('ex');
