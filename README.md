@@ -172,7 +172,3 @@ Les tests de cohérence (six cas, dont des tests négatifs) et la validation par
 - **Rayane LOUNES**
 
 Master 2 Systèmes d'Information et Intelligence, 2026-2027.
-
-## Licence
-
-À compléter par les auteurs (par exemple MIT pour le code, CC BY 4.0 pour l'ontologie).
